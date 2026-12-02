@@ -22,18 +22,19 @@ import kotlin.math.floor
 object Notifs {
     const val CH_TRACK = "fahrt"
     const val CH_REMIND = "reminder"
-    const val CH_ASK = "erkannt"
     const val ID_TRACK = 1
     const val ID_START = 2
     const val ID_STOP = 3
     const val ID_IDLE = 4
-    const val ID_ASK = 5
+    const val ID_ASK = 5   // alte zweite Meldung (bis v1.10) – wird nur noch weggeräumt
 
     private const val FLAGS = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
 
     fun createChannels(c: Context) {
         val nm = c.getSystemService(NotificationManager::class.java) ?: return
         try { nm.deleteNotificationChannel("tracking") } catch (_: Exception) { }
+        try { nm.deleteNotificationChannel("erkannt") } catch (_: Exception) { }   // zweite Meldung gibt es nicht mehr
+        try { nm.cancel(ID_ASK) } catch (_: Exception) { }
         nm.createNotificationChannel(
             NotificationChannel(CH_TRACK, "Fahrt", NotificationManager.IMPORTANCE_DEFAULT).apply {
                 description = "Km-Stand, Timer und Knöpfe"
@@ -41,10 +42,6 @@ object Notifs {
                 enableVibration(false)
                 setShowBadge(false)
             }
-        )
-        nm.createNotificationChannel(
-            NotificationChannel(CH_ASK, "Erkannte Fahrten", NotificationManager.IMPORTANCE_HIGH)
-                .apply { description = "Fragt, ob eine erkannte Fahrt zum Km-Stand zählen soll" }
         )
         nm.createNotificationChannel(
             NotificationChannel(CH_REMIND, "Erinnerungen", NotificationManager.IMPORTANCE_HIGH)
@@ -232,39 +229,6 @@ object Notifs {
     fun showIdle(c: Context) {
         if (Store.isActive(c)) return
         post(c, ID_IDLE, idle(c, false))
-    }
-
-    /** Pop-up: „Fahrt erkannt – mitzählen?“ mit Ja / Nein. Meldet sich nur beim ersten Mal mit Ton. */
-    fun showAsk(c: Context) {
-        if (!Store.isPending(c)) { cancel(c, ID_ASK); return }
-        val m = Store.pendMeters(c)
-        val start = Store.pendStart(c)
-        val inPause = Store.isPendingInPause(c)
-        val text = when {
-            inPause && Store.pendEnded(c) ->
-                "Deine Fahrt ist pausiert. Erkannt: ${Fmt.time(start)}–${Fmt.time(Store.pendEnd(c))} · ${Fmt.dist(m)}. Zur Fahrt dazuzählen?"
-            inPause ->
-                "Deine Fahrt ist pausiert. Seit ${Fmt.time(start)} · ${Fmt.dist(m)} · ${Fmt.duration(Store.pendElapsedMs(c))}. Zählt im Hintergrund mit."
-            Store.pendEnded(c) ->
-                "Fahrt ${Fmt.time(start)}–${Fmt.time(Store.pendEnd(c))} · ${Fmt.dist(m)}. Zum Km-Stand dazuzählen?"
-            else ->
-                "Seit ${Fmt.time(start)} · ${Fmt.dist(m)} · ${Fmt.duration(Store.pendElapsedMs(c))}. Zählt im Hintergrund mit."
-        }
-        val n = NotificationCompat.Builder(c, CH_ASK)
-            .setSmallIcon(R.drawable.ic_stat)
-            .setContentTitle(if (inPause) "Fahrt erkannt – Pause beenden?" else "Fahrt erkannt – mitzählen?")
-            .setContentText(text)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setCategory(NotificationCompat.CATEGORY_REMINDER)
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .setShowWhen(false)
-            .setContentIntent(openApp(c))
-            .addAction(0, if (inPause) "Ja, fortsetzen" else "Ja, zählen", confirmPI(c))
-            .addAction(0, "Nein", rejectPI(c))
-            .build()
-        post(c, ID_ASK, n)
     }
 
     fun showStartReminder(c: Context, resume: Boolean) {

@@ -237,7 +237,7 @@ class TrackingService : Service() {
             else -> startLocation(DETECT_MS)                                // warten aufs Losfahren
         }
 
-        if (pending) Notifs.showAsk(this) else Notifs.cancel(this, Notifs.ID_ASK)
+        Notifs.cancel(this, Notifs.ID_ASK)   // nur die eine Benachrichtigung – keine zweite Meldung
 
         main.removeCallbacks(notifTick)
         lastNotif = 0L
@@ -435,7 +435,6 @@ class TrackingService : Service() {
         try {
             NotificationManagerCompat.from(this).notify(Notifs.ID_TRACK, Notifs.foreground(this))
         } catch (_: Exception) { }
-        if (Store.isPending(this)) Notifs.showAsk(this)
     }
 
     private fun stopLocation() {

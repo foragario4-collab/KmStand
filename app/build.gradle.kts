@@ -23,7 +23,7 @@ android {
         targetSdk = 34
         // 100 + Build-Nummer: immer höher als alle bisherigen Versionen (1–6)
         versionCode = 100 + buildNumber
-        versionName = "1.10.$buildNumber"
+        versionName = "1.11.$buildNumber"
         buildConfigField("String", "GH_REPO", "\"$ghRepo\"")
     }
 
