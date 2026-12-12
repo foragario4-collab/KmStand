@@ -150,6 +150,9 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
         }
 
         updAction.setOnClickListener { onUpdateAction() }
+        findViewById<View>(R.id.wartCard).setOnClickListener {
+            startActivity(Intent(this, WartungActivity::class.java))
+        }
 
         if (!Perms.hasFine(this)) requestBasePerms()
     }
@@ -336,6 +339,7 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
     private fun color(res: Int) = ContextCompat.getColor(this, res)
 
     private fun renderAll() {
+        findViewById<TextView>(R.id.wartSub).text = Wartung.summary(this)
         renderMain()
         renderPending()
         renderLive()

@@ -50,6 +50,19 @@
                 android:resource="@xml/update_paths" />
         </provider>
 
+        <activity
+            android:name=".WartungActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+        <activity
+            android:name=".WartungDetailActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+        <activity
+            android:name=".FahrzeugActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+
         <service
             android:name=".TrackingService"
             android:exported="false"

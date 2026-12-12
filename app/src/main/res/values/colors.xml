@@ -20,4 +20,7 @@
     <color name="notif_glass">#E5E5EA</color>
     <color name="ic_bg">#0A6CFF</color>
     <color name="notif_stat">#EFEFF4</color>
+    <color name="danger_soft">#FFE5E7</color>
+    <color name="accent_soft">#E8F0FC</color>
+    <color name="chevron">#AEAEB2</color>
 </resources>
