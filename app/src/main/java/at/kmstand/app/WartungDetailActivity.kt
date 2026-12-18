@@ -107,6 +107,25 @@ class WartungDetailActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.dDoneText).text = "Erledigt bei ${odoText()}"
         findViewById<View>(R.id.dReset).visibility = if (item.custom) View.VISIBLE else View.GONE
 
+        // Material
+        val parts = findViewById<LinearLayout>(R.id.dParts)
+        parts.removeAllViews()
+        val vehicle = Wartung.vehicle(this)
+        if (item.def.parts.isEmpty()) {
+            val e = LayoutInflater.from(this).inflate(R.layout.item_empty, parts, false)
+            (e as TextView).text = "Keine Angaben hinterlegt."
+            parts.addView(e)
+        } else {
+            item.def.parts.forEachIndexed { i, (label, value) ->
+                val row = LayoutInflater.from(this).inflate(R.layout.item_part, parts, false)
+                row.findViewById<TextView>(R.id.partLabel).text = label
+                row.findViewById<TextView>(R.id.partValue).text = value
+                if (i == item.def.parts.size - 1) row.findViewById<View>(R.id.partDivider).visibility = View.GONE
+                parts.addView(row)
+            }
+        }
+        findViewById<TextView>(R.id.dPartsNote).text = if (vehicle != null) Wartung.partsNote(vehicle) else ""
+
         // Verlauf
         val hist = findViewById<LinearLayout>(R.id.dHistory)
         hist.removeAllViews()

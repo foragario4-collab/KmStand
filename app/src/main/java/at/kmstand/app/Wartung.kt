@@ -27,7 +27,55 @@ object Wartung {
         val km: Int,
         val months: Int,
         val taxiKm: Int = km,
-        val taxiMonths: Int = months
+        val taxiMonths: Int = months,
+        /** Material und Betriebsstoffe: Bezeichnung → Angabe. */
+        val parts: List<Pair<String, String>> = emptyList()
+    )
+
+    private const val TEILENUMMER_FIN = "Original Toyota – Teilenummer mit deiner Fahrgestellnummer beim Toyota-Händler prüfen"
+    private const val KUEHLMITTEL = "Toyota Super Long Life Coolant (rosa) oder gleichwertiges Kühlmittel auf Ethylenglykol-Basis: silikat-, amin-, nitrit- und boratfrei, mit Langzeit-Hybrid-OAT-Technologie"
+
+    /**
+     * Toyota RAV4 2.5 Hybrid ab 2019 (A25A-FXS).
+     * Intervalle: europäischer Wartungsplan (über Drittseiten), Öl laut Teilekatalog.
+     * Material: Toyota-Betriebsanleitung RAV4 Hybrid, Füllmenge Öl laut Teilekatalog.
+     */
+    private val RAV4_HYBRID = listOf(
+        Def("oil", "Inspektion & Ölwechsel", 15000, 12, 7500, 6, listOf(
+            "Motoröl" to "SAE 0W-16, vollsynthetisch (ersatzweise 0W-20 – beim nächsten Wechsel wieder 0W-16)",
+            "Füllmenge" to "ca. 4,5 l mit Filterwechsel – danach Ölstand am Messstab prüfen",
+            "Ölfilter" to TEILENUMMER_FIN,
+            "Dichtring Ölablassschraube" to "Toyota 90430-12031 – bei jedem Ölwechsel neu"
+        )),
+        Def("brakefluid", "Bremsflüssigkeit", 0, 24, parts = listOf(
+            "Bremsflüssigkeit" to "DOT 3 (SAE J1703) oder DOT 4 (SAE J1704)",
+            "Hinweis" to "Nur frisch geöffnete Flüssigkeit verwenden – sie zieht Feuchtigkeit aus der Luft"
+        )),
+        Def("plugs", "Zündkerzen", 90000, 72, parts = listOf(
+            "Zündkerzen" to "4 × DENSO FC16HR-Q8 (Iridium)",
+            "Elektrodenabstand" to "0,8 mm – bei Iridium-Kerzen nicht nachstellen"
+        )),
+        Def("coolant", "Kühlflüssigkeit", 160000, 120, parts = listOf(
+            "Kühlmittel" to KUEHLMITTEL,
+            "Wichtig" to "Nie nur Wasser einfüllen",
+            "Danach" to "Erster Wechsel bei 160.000 km / 10 Jahren, dann alle 80.000 km / 5 Jahre"
+        )),
+        Def("invertercoolant", "Inverter-Kühlmittel", 240000, 180, parts = listOf(
+            "Kühlmittel" to KUEHLMITTEL,
+            "Danach" to "Erster Wechsel bei 240.000 km / 15 Jahren, dann alle 80.000 km / 5 Jahre"
+        )),
+        Def("brakes", "Bremsen prüfen", 15000, 0, parts = listOf(
+            "Verschleißgrenze Beläge" to "1,0 mm"
+        )),
+        Def("gearoil", "Getriebeöl prüfen", 45000, 36, parts = listOf(
+            "Getriebeöl" to "Toyota Genuine ATF WS",
+            "Menge Hybridgetriebe" to "ca. 3,9 l",
+            "Allrad (hinterer E-Motor)" to "ca. 1,7 l Toyota Genuine ATF WS"
+        )),
+        Def("airfilter", "Luftfilter", 45000, 36, parts = listOf("Luftfilter" to TEILENUMMER_FIN)),
+        Def("cabinfilter", "Innenraumfilter", 45000, 36, parts = listOf("Innenraumfilter" to TEILENUMMER_FIN)),
+        Def("fuelfilter", "Kraftstofffilter", 120000, 96, parts = listOf("Kraftstofffilter" to "$TEILENUMMER_FIN (inklusive Filter im Tank)")),
+        Def("pickerl", "Pickerl (§57a)", 0, 12)
     )
 
     private val TOYOTA_HYBRID = listOf(
@@ -101,9 +149,15 @@ object Wartung {
         val subtitle get() = "$year · $engine"
     }
 
+    private fun isRav4Hybrid(v: Vehicle): Boolean {
+        val e = v.engine.lowercase(Locale.ROOT)
+        return v.brand == "Toyota" && v.model == "RAV4" && v.year >= 2019 && e.contains("2.5") && e.contains("hybrid") && !e.contains("plug")
+    }
+
     fun template(v: Vehicle): List<Def> {
         val e = v.engine.lowercase(Locale.ROOT)
         return when {
+            isRav4Hybrid(v) -> RAV4_HYBRID
             v.brand == "Toyota" && e.contains("hybrid") -> TOYOTA_HYBRID
             v.brand == "Škoda" || v.brand == "VW" -> vag(e.contains("tdi") || e.contains("diesel"))
             v.brand == "Mercedes-Benz" -> MERCEDES
@@ -112,11 +166,16 @@ object Wartung {
     }
 
     fun templateNote(v: Vehicle): String = when {
+        isRav4Hybrid(v) -> "Werte für den RAV4 Hybrid ab 2019."
         v.brand == "Toyota" && v.engine.lowercase(Locale.ROOT).contains("hybrid") -> "Richtwerte für Toyota-Hybrid."
         v.brand == "Škoda" || v.brand == "VW" -> "Richtwerte für den VW-Konzern mit festem Service."
         v.brand == "Mercedes-Benz" -> "Richtwerte für Mercedes."
         else -> "Allgemeine Richtwerte."
     }
+
+    fun partsNote(v: Vehicle): String =
+        if (isRav4Hybrid(v)) "Aus der Toyota-Betriebsanleitung (RAV4 Hybrid) und dem Teilekatalog. Teilenummern immer mit der Fahrgestellnummer prüfen – maßgeblich ist dein Serviceheft."
+        else "Für dieses Fahrzeug sind noch keine geprüften Materialangaben hinterlegt. Schau ins Serviceheft oder frag deine Werkstatt."
 
     // ---------- Speicher ----------
 
