@@ -56,6 +56,8 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
     private lateinit var pendText: TextView
     private lateinit var pendTitle: TextView
     private lateinit var pendYes: TextView
+    private lateinit var serviceTab: ServiceTab
+    private var tab = 0   // 0 Odometer, 1 Serviceheft, 2 Einstellungen
 
     private val handler = Handler(Looper.getMainLooper())
     private var note: String? = null
@@ -121,7 +123,13 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
 
         Notifs.createChannels(this)
 
-        findViewById<TextView>(R.id.appVersion).text = "v" + appVersion()
+        window.navigationBarColor = color(R.color.surface)   // passt zur Tab-Leiste
+        serviceTab = ServiceTab(this)
+        findViewById<View>(R.id.tabOdo).setOnClickListener { selectTab(0) }
+        findViewById<View>(R.id.tabService).setOnClickListener { selectTab(1) }
+        findViewById<View>(R.id.tabSettings).setOnClickListener { selectTab(2) }
+        tab = savedInstanceState?.getInt("tab") ?: 0
+        selectTab(tab)
         findViewById<View>(R.id.btnEdit).setOnClickListener { showEdit(false) }
 
         btnMain.clipToOutline = true
@@ -131,28 +139,23 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
 
         pendYes.setOnClickListener {
             val m = Store.pendMeters(this)
-            note = "${Fmt.dist(m)} zum Km-Stand dazugezählt."
+            note = "+ ${Fmt.dist(m)}"
             TrackingService.confirm(this)
         }
         findViewById<View>(R.id.pendNo).setOnClickListener {
-            note = if (Store.isPendingInPause(this)) "Bleibt pausiert – diese Strecke wird nicht gezählt."
-                   else "Fahrt wird nicht gezählt."
+            note = "Nicht gezählt"
             TrackingService.reject(this)
         }
 
         swDetect.isChecked = Store.detectOn(this)
         swDetect.setOnCheckedChangeListener { _, checked ->
             Store.setDetectOn(this, checked)
-            note = if (checked && !Perms.hasBackground(this))
-                "Tipp: Standort „Immer zulassen“, damit die Erkennung auch bei geschlossener App läuft." else null
+            note = null
             TrackingService.ensure(this)
             renderAll()
         }
 
         updAction.setOnClickListener { onUpdateAction() }
-        findViewById<View>(R.id.wartCard).setOnClickListener {
-            startActivity(Intent(this, WartungActivity::class.java))
-        }
 
         if (!Perms.hasFine(this)) requestBasePerms()
     }
@@ -334,13 +337,36 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
         }
     }
 
+    // ---------- Tabs ----------
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt("tab", tab)
+    }
+
+    private fun selectTab(i: Int) {
+        tab = i
+        val pages = listOf(R.id.tabOdoPage, R.id.tabServicePage, R.id.tabSettingsPage)
+        val icons = listOf(R.id.tabIconOdo, R.id.tabIconService, R.id.tabIconSettings)
+        val texts = listOf(R.id.tabTextOdo, R.id.tabTextService, R.id.tabTextSettings)
+        val on = color(R.color.accent)
+        val off = color(R.color.faint)
+        for (k in 0..2) {
+            findViewById<View>(pages[k]).visibility = if (k == i) View.VISIBLE else View.GONE
+            findViewById<android.widget.ImageView>(icons[k]).imageTintList =
+                android.content.res.ColorStateList.valueOf(if (k == i) on else off)
+            findViewById<TextView>(texts[k]).setTextColor(if (k == i) on else off)
+        }
+        if (i == 1) serviceTab.render()
+    }
+
     // ---------- Anzeige ----------
 
     private fun color(res: Int) = ContextCompat.getColor(this, res)
 
     private fun renderAll() {
-        findViewById<TextView>(R.id.wartSub).text = Wartung.summary(this)
         renderMain()
+        if (tab == 1) serviceTab.render()
         renderPending()
         renderLive()
         renderDuration()
@@ -409,11 +435,7 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
             "${Fmt.time(start)}–${Fmt.time(Store.pendEnd(this))} · ${Fmt.dist(m)}"
         else
             "Seit ${Fmt.time(start)} · ${Fmt.dist(m)} · ${Fmt.duration(Store.pendElapsedMs(this))}"
-        pendText.text = when {
-            inPause -> "$span\nDeine Fahrt ist pausiert. Bei „Ja“ läuft sie weiter und die km kommen dazu, bei „Nein“ bleibt sie pausiert."
-            Store.pendEnded(this) -> "$span\nSoll diese Fahrt zum Km-Stand dazugezählt werden?"
-            else -> "$span\nZählt im Hintergrund mit. Bei „Nein“ wird nichts gezählt."
-        }
+        pendText.text = span
     }
 
     /** Status-Zeile und Tempo – zeigt genau, woran es gerade hängt. */
@@ -424,32 +446,23 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
 
         var c = R.color.muted
         val text: String = when {
-            Store.isPending(this) -> { c = R.color.warn; "Fahrt erkannt – bitte oben bestätigen." }
-            !active -> when {
-                Store.isPending(this) -> { c = R.color.warn; "Fahrt erkannt – bitte oben bestätigen." }
-                else -> note ?: when {
-                    !Store.hasOdo(this) -> "Gib zuerst deinen aktuellen Kilometerstand ein."
-                    Store.isIgnoring(this) -> "Diese Fahrt wird nicht gezählt."
-                    Store.detectOn(this) && Live.running -> "Fahrterkennung aktiv – zählt mit, sobald du losfährst."
-                    else -> ""
-                }
+            Store.isPending(this) -> { c = R.color.warn; "Fahrt erkannt" }
+            !active -> note ?: when {
+                !Store.hasOdo(this) -> "Km-Stand eingeben"
+                Store.isIgnoring(this) -> "Nicht gezählt"
+                Store.detectOn(this) && Live.running -> "Fahrterkennung aktiv"
+                else -> ""
             }
-            paused -> if (Store.isIgnoring(this)) "Pausiert – diese Strecke wird nicht gezählt."
-                      else if (Store.detectOn(this)) "Pausiert – fährst du los, fragt die App, ob die Fahrt weiterlaufen soll."
-                      else "Pausiert – es werden keine Kilometer gezählt."
+            paused -> "Pausiert"
             Live.error != null -> { c = R.color.danger; Live.error ?: "" }
             !Perms.locationOn(this) || Live.gpsOff -> {
-                c = R.color.danger; "Standort/GPS ist am Handy ausgeschaltet. Bitte einschalten."
+                c = R.color.danger; "GPS ist ausgeschaltet"
             }
             !Live.running -> { c = R.color.warn; "Aufzeichnung wird gestartet …" }
             !Live.hasFix -> {
                 c = R.color.warn
                 val sats = if (Live.satsSeen == 0) "noch keine Satelliten" else "${Live.satsUsed} von ${Live.satsSeen} Satelliten"
-                val base = if (Live.netFix) "Standort gefunden, warte auf GPS ($sats)" else "Suche GPS-Signal … ($sats)"
-                val waited = SystemClock.elapsedRealtime() - Live.startedAt
-                if (Live.startedAt > 0 && waited > 45_000)
-                    "$base\nIm Gebäude findet GPS oft kein Signal – im Auto oder draußen klappt es."
-                else base
+                if (Live.netFix) "Warte auf GPS ($sats)" else "Suche GPS … ($sats)"
             }
             Live.weak -> { c = R.color.warn; "Schwaches GPS-Signal (±${Live.acc} m)" }
             !Live.viaGps -> "Standort aktiv (Netz/WLAN) · ±${Live.acc} m"
@@ -476,7 +489,7 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
         fun item(title: String, sub: String, label: String = "Erlauben", action: (() -> Unit)? = null) {
             val v = LayoutInflater.from(this).inflate(R.layout.item_setup, setupList, false)
             v.findViewById<TextView>(R.id.title).text = title
-            v.findViewById<TextView>(R.id.sub).text = sub
+            v.findViewById<TextView>(R.id.sub).apply { text = sub; visibility = if (sub.isEmpty()) View.GONE else View.VISIBLE }
             val a = v.findViewById<TextView>(R.id.action)
             if (action == null) a.visibility = View.GONE
             else { a.text = label; a.setOnClickListener { action() } }
@@ -484,21 +497,21 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
         }
 
         if (!Perms.locationOn(this))
-            item("Standort einschalten", "Der Standort ist am Handy ausgeschaltet.", "Einschalten") { openLocationSettings() }
+            item("Standort einschalten", "", "Einschalten") { openLocationSettings() }
 
         if (!Perms.hasFine(this)) {
             if (Perms.hasCoarse(this))
-                item("Genauer Standort", "Du hast nur „Ungefähr“ erlaubt. Zum Messen braucht die App „Genau“.") {
+                item("Genauer Standort", "") {
                     if (!Store.wasAsked(this, "fine")) { Store.markAsked(this, "fine"); requestBasePerms() }
                     else openAppSettings()
                 }
             else
-                item("Standort", "Damit Kilometer gemessen werden können.") {
+                item("Standort", "") {
                     if (Store.wasAsked(this, "base") && !shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION)) openAppSettings()
                     else requestBasePerms()
                 }
         } else if (!Perms.hasBackground(this)) {
-            item("Standort „Immer zulassen“", "Damit Messung und Fahrterkennung auch im Hintergrund laufen.") {
+            item("Standort „Immer zulassen“", "") {
                 if (Build.VERSION.SDK_INT >= 29 && !Store.wasAsked(this, "bg")) {
                     Store.markAsked(this, "bg"); bgPerm.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
                 } else openAppSettings()
@@ -506,16 +519,17 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
         }
 
         if (!Perms.hasNotif(this))
-            item("Benachrichtigungen", "Für die Frage „Fahrt erkannt – mitzählen?“ und die Knöpfe.") {
+            item("Benachrichtigungen", "") {
                 if (Build.VERSION.SDK_INT >= 33 && Store.wasAsked(this, "base") &&
                     !shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) openAppSettings()
                 else requestBasePerms()
             }
 
         if (!Perms.ignoresBattery(this))
-            item("Akku-Optimierung aus", "Damit Android die Messung nicht beendet.", "Ändern") { askBattery() }
+            item("Akku-Optimierung aus", "", "Ändern") { askBattery() }
 
         setupCard.visibility = if (setupList.childCount == 0) View.GONE else View.VISIBLE
+        findViewById<View>(R.id.tabBadge).visibility = if (setupList.childCount == 0) View.GONE else View.VISIBLE
     }
 
     private fun renderTrips() {

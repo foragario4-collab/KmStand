@@ -110,7 +110,6 @@ class WartungDetailActivity : AppCompatActivity() {
         // Material
         val parts = findViewById<LinearLayout>(R.id.dParts)
         parts.removeAllViews()
-        val vehicle = Wartung.vehicle(this)
         if (item.def.parts.isEmpty()) {
             val e = LayoutInflater.from(this).inflate(R.layout.item_empty, parts, false)
             (e as TextView).text = "Keine Angaben hinterlegt."
@@ -124,7 +123,6 @@ class WartungDetailActivity : AppCompatActivity() {
                 parts.addView(row)
             }
         }
-        findViewById<TextView>(R.id.dPartsNote).text = if (vehicle != null) Wartung.partsNote(vehicle) else ""
 
         // Verlauf
         val hist = findViewById<LinearLayout>(R.id.dHistory)
@@ -140,11 +138,6 @@ class WartungDetailActivity : AppCompatActivity() {
             }
         }
 
-        val v = Wartung.vehicle(this)
-        val base = if (v != null) Wartung.templateNote(v) else ""
-        val taxi = if (Wartung.taxi(this) && item.def.taxiKm != item.def.km && !item.custom)
-            " Im Taxi-Betrieb gilt das kürzere Intervall." else ""
-        findViewById<TextView>(R.id.dNote).text = "$base$taxi Maßgeblich ist dein Serviceheft."
     }
 
     private fun addRow(parent: LinearLayout, label: String, value: String, link: Boolean, last: Boolean, onClick: (() -> Unit)?) {

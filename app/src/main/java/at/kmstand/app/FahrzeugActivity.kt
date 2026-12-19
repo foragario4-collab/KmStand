@@ -41,9 +41,6 @@ class FahrzeugActivity : AppCompatActivity() {
         addRow(rows, "Modell", model, false) { pickModel() }
         addRow(rows, "Baujahr", year.toString(), false) { pickYear() }
         addRow(rows, "Motor", engine, true) { pickEngine() }
-
-        val defs = Wartung.template(Wartung.Vehicle(brand, model, year, engine))
-        findViewById<TextView>(R.id.fPlan).text = defs.joinToString(", ") { it.name } + "."
     }
 
     private fun addRow(parent: LinearLayout, label: String, value: String, last: Boolean, onClick: () -> Unit) {

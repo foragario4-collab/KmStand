@@ -51,10 +51,6 @@
         </provider>
 
         <activity
-            android:name=".WartungActivity"
-            android:exported="false"
-            android:screenOrientation="portrait" />
-        <activity
             android:name=".WartungDetailActivity"
             android:exported="false"
             android:screenOrientation="portrait" />
