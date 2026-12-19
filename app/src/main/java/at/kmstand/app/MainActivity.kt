@@ -11,7 +11,9 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
+import android.text.Editable
 import android.text.InputType
+import android.text.TextWatcher
 import android.text.method.DigitsKeyListener
 import android.view.LayoutInflater
 import android.view.View
@@ -19,6 +21,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -52,6 +55,8 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
     private lateinit var tripList: LinearLayout
     private lateinit var updText: TextView
     private lateinit var updAction: TextView
+    private lateinit var updProgress: ProgressBar
+    private var updAuto = false   // nach Tippen: prüfen → laden → installieren in einem Rutsch
     private lateinit var pendCard: View
     private lateinit var pendText: TextView
     private lateinit var pendTitle: TextView
@@ -64,7 +69,7 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
     private var pendingStart = false
 
     private val liveListener: () -> Unit = { renderLive() }
-    private val updListener: () -> Unit = { renderUpdate() }
+    private val updListener: () -> Unit = { renderUpdate(); continueUpdate() }
 
     /** Jede Sekunde: Timer, Status und erkannte Fahrt aktualisieren. */
     private val ticker = object : Runnable {
@@ -116,6 +121,7 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
         tripList = findViewById(R.id.tripList)
         updText = findViewById(R.id.updText)
         updAction = findViewById(R.id.updAction)
+        updProgress = findViewById(R.id.updProgress)
         pendCard = findViewById(R.id.pendCard)
         pendText = findViewById(R.id.pendText)
         pendTitle = findViewById(R.id.pendTitle)
@@ -131,6 +137,7 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
         tab = savedInstanceState?.getInt("tab") ?: 0
         selectTab(tab)
         findViewById<View>(R.id.btnEdit).setOnClickListener { showEdit(false) }
+        findViewById<View>(R.id.btnAdd).setOnClickListener { showAdd() }
 
         btnMain.clipToOutline = true
         btnStop.clipToOutline = true
@@ -170,6 +177,7 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
         if (Updater.shouldAutoCheck(this)) Updater.check(this, true)
         renderAll()
         renderUpdate()
+        continueUpdate()
         handler.removeCallbacks(ticker)
         handler.post(ticker)
     }
@@ -262,15 +270,73 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
         input.requestFocus()
     }
 
+    private fun showAdd() {
+        val dm = resources.displayMetrics.density
+        val preview = TextView(this).apply {
+            textSize = 14f
+            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.muted))
+            setPadding(0, (10 * dm).toInt(), 0, 0)
+        }
+        val input = EditText(this).apply {
+            keyListener = DigitsKeyListener.getInstance("0123456789.,")
+            setRawInputType(InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+            hint = "z. B. 25"
+            textSize = 24f
+        }
+        fun value(): Double? = input.text.toString().replace(",", ".").toDoubleOrNull()?.takeIf { it > 0 && it < 100000 }
+        fun refresh() {
+            val v = value()
+            preview.text = if (v == null) "Neuer Stand: –"
+            else "Neuer Stand: ${Fmt.km1(Store.odoM(this) + v * 1000.0)} km"
+        }
+        input.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(t: CharSequence?, a: Int, b: Int, d: Int) {}
+            override fun onTextChanged(t: CharSequence?, a: Int, b: Int, d: Int) {}
+            override fun afterTextChanged(t: Editable?) = refresh()
+        })
+        refresh()
+        val pad = (20 * dm).toInt()
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad / 2, pad, 0)
+            addView(input)
+            addView(preview)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Kilometer dazurechnen")
+            .setView(box)
+            .setNegativeButton("Abbrechen", null)
+            .setPositiveButton("Hinzufügen") { _, _ ->
+                val v = value() ?: return@setPositiveButton
+                Store.addKm(this, v * 1000.0)
+                note = "+ ${Fmt.km1(v * 1000.0)} km hinzugefügt"
+                renderAll()
+            }
+            .show()
+        input.requestFocus()
+    }
+
     // ---------- App-Update ----------
 
     private fun onUpdateAction() {
         when (val s = Updater.state) {
+            is Updater.State.Downloading, is Updater.State.Checking -> { }
+            is Updater.State.Available -> { updAuto = true; Updater.download(this, s.r) }
+            is Updater.State.Ready -> { updAuto = true; continueUpdate() }
+            else -> { updAuto = true; Updater.check(this, false) }
+        }
+    }
+
+    /** Führt den Ablauf nach dem Tippen selbstständig weiter: gefunden → laden → installieren. */
+    private fun continueUpdate() {
+        if (!updAuto) return
+        when (val s = Updater.state) {
             is Updater.State.Available -> Updater.download(this, s.r)
             is Updater.State.Ready -> {
-                if (!s.file.exists()) { Updater.download(this, s.r); return }
+                updAuto = false
+                if (!s.file.exists()) { updAuto = true; Updater.download(this, s.r); return }
                 if (!Updater.canInstall(this)) {
-                    Toast.makeText(this, "Erlaube „Apps installieren“ für Km-Stand und tippe dann nochmal auf Installieren.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "Erlaube „Apps installieren“ für Km-Stand und tippe dann auf Installieren.", Toast.LENGTH_LONG).show()
                     try {
                         startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
                     } catch (_: Exception) { openAppSettings() }
@@ -280,23 +346,29 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
                     Toast.makeText(this, "Installation konnte nicht geöffnet werden.", Toast.LENGTH_LONG).show()
                 }
             }
-            is Updater.State.Downloading, is Updater.State.Checking -> { }
-            else -> Updater.check(this, false)
+            is Updater.State.UpToDate, is Updater.State.Failed, is Updater.State.Idle -> updAuto = false
+            else -> { }
         }
     }
 
     private fun renderUpdate() {
         val cur = "Installiert: v${appVersion()}"
+        updProgress.visibility = View.GONE
         when (val s = Updater.state) {
             is Updater.State.Idle -> upd(cur, "Prüfen", false)
             is Updater.State.Checking -> upd("Suche nach Updates …", null, false)
             is Updater.State.UpToDate -> upd("$cur\nDu hast die neueste Version.", "Prüfen", false)
             is Updater.State.Available -> {
                 val mb = if (s.r.size > 0) String.format(Locale.GERMANY, " · %.1f MB", s.r.size / 1_000_000.0) else ""
-                upd("Neu: ${s.r.name}$mb", "Laden", true)
+                if (updAuto) upd("Neu: ${s.r.name}$mb\nWird geladen …", null, false)
+                else upd("Neu: ${s.r.name}$mb", "Installieren", true)
             }
-            is Updater.State.Downloading -> upd("Wird geladen … ${s.percent} %", null, false)
-            is Updater.State.Ready -> upd("${s.r.name} ist bereit.", "Installieren", true)
+            is Updater.State.Downloading -> {
+                upd("${s.r.name} wird geladen … ${s.percent} %", null, false)
+                updProgress.visibility = View.VISIBLE
+                updProgress.progress = s.percent
+            }
+            is Updater.State.Ready -> upd("${s.r.name} ist geladen.", "Installieren", true)
             is Updater.State.Failed -> upd(s.msg, "Nochmal", false)
         }
     }

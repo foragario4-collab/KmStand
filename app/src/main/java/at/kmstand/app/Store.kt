@@ -75,6 +75,16 @@ object Store {
         e.apply()
     }
 
+    /** Zählt Kilometer von Hand zum Stand dazu (laufende Fahrt bleibt unverändert). */
+    @Synchronized
+    fun addKm(c: Context, meters: Double) {
+        val e = prefs(c).edit()
+            .putString("odoM", (odoM(c) + meters).toString())
+            .putBoolean("hasOdo", true)
+        if (isActive(c)) e.putString("activeFrom", (activeFrom(c) + meters).toString())
+        e.commit()
+    }
+
     private fun clearPendingKeys(e: SharedPreferences.Editor) = e
         .putLong("pendStart", 0L)
         .putString("pendMeters", "0")
