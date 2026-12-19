@@ -33,48 +33,39 @@ object Wartung {
     )
 
     private const val TEILENUMMER_FIN = "Original Toyota – Teilenummer mit deiner Fahrgestellnummer beim Toyota-Händler prüfen"
-    private const val KUEHLMITTEL = "Toyota Super Long Life Coolant (rosa) oder gleichwertiges Kühlmittel auf Ethylenglykol-Basis: silikat-, amin-, nitrit- und boratfrei, mit Langzeit-Hybrid-OAT-Technologie"
+    private const val KUEHLMITTEL = "Toyota Super Long Life Coolant (rosa) – nie nur Wasser"
 
-    /**
-     * Toyota RAV4 2.5 Hybrid ab 2019 (A25A-FXS).
-     * Intervalle: europäischer Wartungsplan (über Drittseiten), Öl laut Teilekatalog.
-     * Material: Toyota-Betriebsanleitung RAV4 Hybrid, Füllmenge Öl laut Teilekatalog.
-     */
     private val RAV4_HYBRID = listOf(
         Def("oil", "Inspektion & Ölwechsel", 15000, 12, 7500, 6, listOf(
-            "Motoröl" to "SAE 0W-16, vollsynthetisch (ersatzweise 0W-20 – beim nächsten Wechsel wieder 0W-16)",
-            "Füllmenge" to "ca. 4,5 l mit Filterwechsel – danach Ölstand am Messstab prüfen",
+            "Motoröl" to "SAE 0W-20, ACEA C5",
+            "Füllmenge" to "4,5 l mit Filterwechsel",
             "Ölfilter" to TEILENUMMER_FIN,
-            "Dichtring Ölablassschraube" to "Toyota 90430-12031 – bei jedem Ölwechsel neu"
+            "Dichtring Ölablassschraube" to "Original Toyota – bei jedem Ölwechsel neu"
         )),
-        Def("brakefluid", "Bremsflüssigkeit", 0, 24, parts = listOf(
-            "Bremsflüssigkeit" to "DOT 3 (SAE J1703) oder DOT 4 (SAE J1704)",
-            "Hinweis" to "Nur frisch geöffnete Flüssigkeit verwenden – sie zieht Feuchtigkeit aus der Luft"
+        Def("brakefluid", "Bremsflüssigkeit", 30000, 24, parts = listOf(
+            "Bremsflüssigkeit" to "DOT 4"
         )),
         Def("plugs", "Zündkerzen", 90000, 72, parts = listOf(
-            "Zündkerzen" to "4 × DENSO FC16HR-Q8 (Iridium)",
-            "Elektrodenabstand" to "0,8 mm – bei Iridium-Kerzen nicht nachstellen"
+            "Zündkerzen" to "4 × DENSO FC16HR-Q8 (Toyota 90919-01289)",
+            "Elektrodenabstand" to "0,8 mm – nicht nachstellen"
         )),
         Def("coolant", "Kühlflüssigkeit", 160000, 120, parts = listOf(
             "Kühlmittel" to KUEHLMITTEL,
-            "Wichtig" to "Nie nur Wasser einfüllen",
-            "Danach" to "Erster Wechsel bei 160.000 km / 10 Jahren, dann alle 80.000 km / 5 Jahre"
+            "Danach" to "alle 80.000 km / 5 Jahre"
         )),
         Def("invertercoolant", "Inverter-Kühlmittel", 240000, 180, parts = listOf(
             "Kühlmittel" to KUEHLMITTEL,
-            "Danach" to "Erster Wechsel bei 240.000 km / 15 Jahren, dann alle 80.000 km / 5 Jahre"
+            "Danach" to "alle 80.000 km / 5 Jahre"
         )),
-        Def("brakes", "Bremsen prüfen", 15000, 0, parts = listOf(
-            "Verschleißgrenze Beläge" to "1,0 mm"
-        )),
+        Def("brakes", "Bremsen prüfen", 15000, 0),
         Def("gearoil", "Getriebeöl prüfen", 45000, 36, parts = listOf(
             "Getriebeöl" to "Toyota Genuine ATF WS",
-            "Menge Hybridgetriebe" to "ca. 3,9 l",
-            "Allrad (hinterer E-Motor)" to "ca. 1,7 l Toyota Genuine ATF WS"
+            "Hybridgetriebe" to "3,9 l",
+            "Hinterer E-Motor (nur Allrad)" to "1,7 l"
         )),
         Def("airfilter", "Luftfilter", 45000, 36, parts = listOf("Luftfilter" to TEILENUMMER_FIN)),
         Def("cabinfilter", "Innenraumfilter", 45000, 36, parts = listOf("Innenraumfilter" to TEILENUMMER_FIN)),
-        Def("fuelfilter", "Kraftstofffilter", 120000, 96, parts = listOf("Kraftstofffilter" to "$TEILENUMMER_FIN (inklusive Filter im Tank)")),
+        Def("fuelfilter", "Kraftstofffilter", 120000, 96, parts = listOf("Kraftstofffilter" to TEILENUMMER_FIN)),
         Def("pickerl", "Pickerl (§57a)", 0, 12)
     )
 
@@ -174,7 +165,7 @@ object Wartung {
     }
 
     fun partsNote(v: Vehicle): String =
-        if (isRav4Hybrid(v)) "Aus der Toyota-Betriebsanleitung (RAV4 Hybrid) und dem Teilekatalog. Teilenummern immer mit der Fahrgestellnummer prüfen – maßgeblich ist dein Serviceheft."
+        if (isRav4Hybrid(v)) "Europäische Angaben für den RAV4 2.5 Hybrid (XA50)."
         else "Für dieses Fahrzeug sind noch keine geprüften Materialangaben hinterlegt. Schau ins Serviceheft oder frag deine Werkstatt."
 
     // ---------- Speicher ----------
