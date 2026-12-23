@@ -177,10 +177,16 @@ object Notifs {
         if (pending) {
             val m = Store.pendMeters(c)
             val inPause = Store.isPendingInPause(c)
-            val yes = if (inPause) "Ja, fortsetzen" else "Ja, zählen"
-            sub = if (inPause) "Pause · Fahrt erkannt · ${Fmt.dist(m)} – fortsetzen?"
-                  else "Fahrt erkannt · ${Fmt.dist(m)} – mitzählen?"
-            pill(c, big, if (inPause) "Pausiert · Fahrt erkannt" else "Fahrt erkannt", R.drawable.n_pill_pause, R.color.warn)
+            val byGps = Store.pendByGps(c)
+            val yes = when { inPause -> "Ja, fortsetzen"; byGps -> "Ja, starten"; else -> "Ja, zählen" }
+            sub = when {
+                byGps && inPause -> "GPS ist an – Pause beenden?"
+                byGps -> "GPS ist an – Fahrt starten?"
+                inPause -> "Pause · Fahrt erkannt · ${Fmt.dist(m)} – fortsetzen?"
+                else -> "Fahrt erkannt · ${Fmt.dist(m)} – mitzählen?"
+            }
+            val pillText = when { byGps -> "GPS eingeschaltet"; inPause -> "Pausiert · Fahrt erkannt"; else -> "Fahrt erkannt" }
+            pill(c, big, pillText, R.drawable.n_pill_pause, R.color.warn)
             stats(big, Fmt.km2(m), "Erkannt (km)", if (Store.pendEnded(c)) 0 else Live.speed,
                 Fmt.duration(Store.pendElapsedMs(c)))
             button(big, R.id.n_b1, yes, R.drawable.n_btn_accent, Color.WHITE, confirmPI(c))

@@ -52,6 +52,7 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
     private lateinit var setupCard: View
     private lateinit var setupList: LinearLayout
     private lateinit var swDetect: SwitchCompat
+    private lateinit var gpsModeValue: TextView
     private lateinit var tripList: LinearLayout
     private lateinit var updText: TextView
     private lateinit var updAction: TextView
@@ -154,6 +155,9 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
             TrackingService.reject(this)
         }
 
+        gpsModeValue = findViewById(R.id.gpsModeValue)
+        gpsModeValue.text = Store.gpsModeText(Store.gpsMode(this))
+        findViewById<View>(R.id.gpsModeRow).setOnClickListener { pickGpsMode() }
         swDetect.isChecked = Store.detectOn(this)
         swDetect.setOnCheckedChangeListener { _, checked ->
             Store.setDetectOn(this, checked)
@@ -316,6 +320,23 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
         input.requestFocus()
     }
 
+    private fun pickGpsMode() {
+        val modes = intArrayOf(Store.GPS_ASK, Store.GPS_AUTO, Store.GPS_NOTHING)
+        val labels = modes.map { Store.gpsModeText(it) }.toTypedArray()
+        val cur = modes.indexOf(Store.gpsMode(this)).coerceAtLeast(0)
+        AlertDialog.Builder(this)
+            .setTitle("Wenn GPS eingeschaltet wird")
+            .setSingleChoiceItems(labels, cur) { d, which ->
+                Store.setGpsMode(this, modes[which])
+                gpsModeValue.text = labels[which]
+                TrackingService.ensure(this)
+                renderAll()
+                d.dismiss()
+            }
+            .setNegativeButton("Abbrechen", null)
+            .show()
+    }
+
     // ---------- App-Update ----------
 
     private fun onUpdateAction() {
@@ -467,7 +488,8 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
         btnStop.visibility = if (active) View.VISIBLE else View.GONE
 
         when {
-            pending -> chip(R.drawable.bg_chip_pause, R.drawable.dot_pause, "Fahrt erkannt", R.color.warn)
+            pending -> chip(R.drawable.bg_chip_pause, R.drawable.dot_pause,
+                if (Store.pendByGps(this)) "GPS eingeschaltet" else "Fahrt erkannt", R.color.warn)
             !active -> chip(R.drawable.bg_chip, R.drawable.dot_idle, "Bereit", R.color.muted)
             paused -> chip(R.drawable.bg_chip_pause, R.drawable.dot_pause, "Pausiert", R.color.warn)
             else -> chip(R.drawable.bg_chip_live, R.drawable.dot_live, "Aufzeichnung", R.color.go)
@@ -501,7 +523,12 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
         val m = Store.pendMeters(this)
         val start = Store.pendStart(this)
         val inPause = Store.isPendingInPause(this)
-        pendTitle.text = if (inPause) "Fahrt erkannt – Pause beenden?" else "Fahrt erkannt – mitzählen?"
+        pendTitle.text = when {
+            Store.pendByGps(this) && inPause -> "GPS ist an – Pause beenden?"
+            Store.pendByGps(this) -> "GPS ist an – Fahrt starten?"
+            inPause -> "Fahrt erkannt – Pause beenden?"
+            else -> "Fahrt erkannt – mitzählen?"
+        }
         pendYes.text = if (inPause) "Ja, fortsetzen" else "Ja, zählen"
         val span = if (Store.pendEnded(this))
             "${Fmt.time(start)}–${Fmt.time(Store.pendEnd(this))} · ${Fmt.dist(m)}"
@@ -518,7 +545,7 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
 
         var c = R.color.muted
         val text: String = when {
-            Store.isPending(this) -> { c = R.color.warn; "Fahrt erkannt" }
+            Store.isPending(this) -> { c = R.color.warn; if (Store.pendByGps(this)) "GPS eingeschaltet" else "Fahrt erkannt" }
             !active -> note ?: when {
                 !Store.hasOdo(this) -> "Km-Stand eingeben"
                 Store.isIgnoring(this) -> "Nicht gezählt"

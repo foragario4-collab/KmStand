@@ -2,6 +2,8 @@ package at.kmstand.app
 
 import android.annotation.SuppressLint
 import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -181,10 +183,48 @@ class TrackingService : Service() {
         }
     }
 
+    // GPS eingeschaltet → nachfragen oder Fahrt automatisch starten
+    private var gpsWasOn = true
+    private var gpsReceiverOn = false
+    private val gpsReceiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context?, i: Intent?) { main.post { onGpsSwitch() } }
+    }
+
+    private fun gpsOn(): Boolean = try { lm.isProviderEnabled(LocationManager.GPS_PROVIDER) } catch (_: Exception) { false }
+
+    private fun onGpsSwitch() {
+        val on = gpsOn()
+        val turnedOn = on && !gpsWasOn
+        gpsWasOn = on
+        Live.gpsOff = !on
+        Live.changed()
+        if (!turnedOn) return
+        val active = Store.isActive(this)
+        val paused = active && Store.isPaused(this)
+        if (active && !paused) return
+        if (Store.isPending(this)) return
+        when (Store.gpsMode(this)) {
+            Store.GPS_AUTO -> {
+                if (paused) Store.resumeTrip(this)
+                else if (Store.hasOdo(this)) Store.startTrip(this)
+                else Store.startPendingByGps(this)   // ohne Km-Stand: erst nachfragen
+            }
+            Store.GPS_ASK -> Store.startPendingByGps(this)
+            else -> return
+        }
+        update()
+    }
+
     override fun onCreate() {
         super.onCreate()
         lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
         Notifs.createChannels(this)
+        gpsWasOn = gpsOn()
+        try {
+            ContextCompat.registerReceiver(this, gpsReceiver,
+                IntentFilter(LocationManager.PROVIDERS_CHANGED_ACTION), ContextCompat.RECEIVER_EXPORTED)
+            gpsReceiverOn = true
+        } catch (_: Exception) { }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -212,7 +252,8 @@ class TrackingService : Service() {
         val active = Store.isActive(this)
         val pending = Store.isPending(this)
         val err = goForeground()
-        val needed = active || pending || (Store.detectOn(this) && Perms.hasFine(this))
+        val needed = active || pending ||
+            ((Store.detectOn(this) || Store.gpsMode(this) != Store.GPS_NOTHING) && Perms.hasFine(this))
 
         if (!needed || err != null) {
             if (err != null && active) {
@@ -234,6 +275,7 @@ class TrackingService : Service() {
             pending && !Store.pendEnded(this) -> startLocation(TRACK_MS)    // erkannte Fahrt läuft
             active && !paused -> startLocation(TRACK_MS)                    // Fahrt läuft
             paused && !Store.detectOn(this) && !pending -> stopLocation()   // Pause ohne Erkennung
+            !active && !pending && !Store.detectOn(this) -> stopLocation()  // nur auf GPS-Einschalten warten
             else -> startLocation(DETECT_MS)                                // warten aufs Losfahren
         }
 
@@ -462,6 +504,10 @@ class TrackingService : Service() {
     }
 
     override fun onDestroy() {
+        if (gpsReceiverOn) {
+            try { unregisterReceiver(gpsReceiver) } catch (_: Exception) { }
+            gpsReceiverOn = false
+        }
         main.removeCallbacks(notifTick)
         stopLocation()
         super.onDestroy()

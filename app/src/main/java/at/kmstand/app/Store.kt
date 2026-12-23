@@ -62,6 +62,29 @@ object Store {
     fun detectOn(c: Context) = prefs(c).getBoolean("detectOn", true)
     fun setDetectOn(c: Context, v: Boolean) = prefs(c).edit().putBoolean("detectOn", v).apply()
 
+    // ---------- Wenn GPS eingeschaltet wird ----------
+    const val GPS_NOTHING = 0
+    const val GPS_ASK = 1
+    const val GPS_AUTO = 2
+    fun gpsMode(c: Context) = prefs(c).getInt("gpsMode", GPS_ASK)
+    fun setGpsMode(c: Context, v: Int) = prefs(c).edit().putInt("gpsMode", v).apply()
+    fun gpsModeText(m: Int) = when (m) { GPS_AUTO -> "Automatisch starten"; GPS_NOTHING -> "Nichts tun"; else -> "Nachfragen" }
+
+    /** Die Nachfrage kam, weil GPS eingeschaltet wurde (nicht durch Fahrterkennung). */
+    fun pendByGps(c: Context) = isPending(c) && prefs(c).getBoolean("pendGps", false)
+
+    @Synchronized
+    fun startPendingByGps(c: Context) {
+        if ((isActive(c) && !isPaused(c)) || isPending(c)) return
+        prefs(c).edit()
+            .putLong("pendStart", System.currentTimeMillis())
+            .putString("pendMeters", "0")
+            .putLong("pendEnd", 0L)
+            .putBoolean("ignoring", false)
+            .putBoolean("pendGps", true)
+            .commit()
+    }
+
     fun wasAsked(c: Context, key: String) = prefs(c).getBoolean("asked_$key", false)
     fun markAsked(c: Context, key: String) = prefs(c).edit().putBoolean("asked_$key", true).apply()
 
@@ -86,6 +109,7 @@ object Store {
     }
 
     private fun clearPendingKeys(e: SharedPreferences.Editor) = e
+        .putBoolean("pendGps", false)
         .putLong("pendStart", 0L)
         .putString("pendMeters", "0")
         .putLong("pendEnd", 0L)
