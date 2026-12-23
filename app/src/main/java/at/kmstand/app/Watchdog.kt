@@ -15,7 +15,7 @@ import android.os.SystemClock
  * Wecker laufen dort laut Android weiter, deshalb klappt das.
  */
 object Watchdog {
-    private const val EVERY_MS = 60_000L
+    private const val EVERY_MS = 5L * 60_000   // alle 5 Minuten
 
     fun schedule(c: Context, delayMs: Long = EVERY_MS) {
         if (!Store.needsService(c)) return
