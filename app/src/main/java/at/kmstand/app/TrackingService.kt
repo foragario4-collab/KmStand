@@ -1,6 +1,8 @@
 package at.kmstand.app
 
 import android.annotation.SuppressLint
+import android.app.AlarmManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.IntentFilter
@@ -501,6 +503,20 @@ class TrackingService : Service() {
         stopLocation()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
+    }
+
+    /** App wurde aus der Übersicht weggewischt: Dienst sicherheitshalber gleich wieder anstoßen. */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        super.onTaskRemoved(rootIntent)
+        val needed = Store.isActive(this) || Store.isPending(this) ||
+            ((Store.detectOn(this) || Store.gpsMode(this) != Store.GPS_NOTHING) && Perms.hasFine(this))
+        if (!needed) return
+        try {
+            val pi = PendingIntent.getForegroundService(this, 42, Intent(this, TrackingService::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            getSystemService(AlarmManager::class.java)?.setAndAllowWhileIdle(
+                AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + 2000, pi)
+        } catch (_: Exception) { }
     }
 
     override fun onDestroy() {

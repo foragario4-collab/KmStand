@@ -31,7 +31,8 @@ class ActionReceiver : BroadcastReceiver() {
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, intent: Intent) {
-        if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
+        // Nach Neustart des Handys und nach einem App-Update wieder im Hintergrund bereit sein
+        if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         Notifs.createChannels(c)
         TrackingService.ensure(c)
     }
