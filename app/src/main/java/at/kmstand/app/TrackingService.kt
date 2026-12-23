@@ -38,6 +38,8 @@ import kotlin.math.roundToInt
 class TrackingService : Service() {
 
     companion object {
+        @Volatile var running = false
+
         const val ACTION_START = "at.kmstand.app.START"
         const val ACTION_STOP = "at.kmstand.app.STOP"
         const val ACTION_PAUSE = "at.kmstand.app.PAUSE"
@@ -192,12 +194,13 @@ class TrackingService : Service() {
         override fun onReceive(c: Context?, i: Intent?) { main.post { onGpsSwitch() } }
     }
 
-    private fun gpsOn(): Boolean = try { lm.isProviderEnabled(LocationManager.GPS_PROVIDER) } catch (_: Exception) { false }
+    private fun gpsOn(): Boolean = Watchdog.gpsOn(this)
 
     private fun onGpsSwitch() {
         val on = gpsOn()
         val turnedOn = on && !gpsWasOn
         gpsWasOn = on
+        Store.setGpsOnLast(this, on)
         Live.gpsOff = !on
         Live.changed()
         if (!turnedOn) return
@@ -221,7 +224,12 @@ class TrackingService : Service() {
         super.onCreate()
         lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
         Notifs.createChannels(this)
-        gpsWasOn = gpsOn()
+        running = true
+        val nowOn = gpsOn()
+        // War GPS zuletzt aus und ist jetzt an (z. B. während der Dienst beendet war) → gilt als eingeschaltet
+        gpsWasOn = Store.gpsOnLast(this, nowOn)
+        if (nowOn != gpsWasOn) main.post { onGpsSwitch() } else Store.setGpsOnLast(this, nowOn)
+        Watchdog.schedule(this)
         try {
             ContextCompat.registerReceiver(this, gpsReceiver,
                 IntentFilter(LocationManager.PROVIDERS_CHANGED_ACTION), ContextCompat.RECEIVER_EXPORTED)
@@ -508,9 +516,7 @@ class TrackingService : Service() {
     /** App wurde aus der Übersicht weggewischt: Dienst sicherheitshalber gleich wieder anstoßen. */
     override fun onTaskRemoved(rootIntent: Intent?) {
         super.onTaskRemoved(rootIntent)
-        val needed = Store.isActive(this) || Store.isPending(this) ||
-            ((Store.detectOn(this) || Store.gpsMode(this) != Store.GPS_NOTHING) && Perms.hasFine(this))
-        if (!needed) return
+        if (!Store.needsService(this)) return
         try {
             val pi = PendingIntent.getForegroundService(this, 42, Intent(this, TrackingService::class.java),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -520,6 +526,7 @@ class TrackingService : Service() {
     }
 
     override fun onDestroy() {
+        running = false
         if (gpsReceiverOn) {
             try { unregisterReceiver(gpsReceiver) } catch (_: Exception) { }
             gpsReceiverOn = false

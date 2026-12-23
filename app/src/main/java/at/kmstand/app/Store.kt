@@ -68,6 +68,13 @@ object Store {
     const val GPS_AUTO = 2
     fun gpsMode(c: Context) = prefs(c).getInt("gpsMode", GPS_ASK)
     fun setGpsMode(c: Context, v: Int) = prefs(c).edit().putInt("gpsMode", v).apply()
+    fun gpsOnLast(c: Context, def: Boolean) = prefs(c).getBoolean("gpsOnLast", def)
+    fun setGpsOnLast(c: Context, v: Boolean) = prefs(c).edit().putBoolean("gpsOnLast", v).apply()
+
+    /** Muss der Messdienst laufen? (Fahrt, Nachfrage, Fahrterkennung oder Warten auf GPS) */
+    fun needsService(c: Context) = isActive(c) || isPending(c) ||
+        ((detectOn(c) || gpsMode(c) != GPS_NOTHING) && Perms.hasFine(c))
+
     fun gpsModeText(m: Int) = when (m) { GPS_AUTO -> "Automatisch starten"; GPS_NOTHING -> "Nichts tun"; else -> "Nachfragen" }
 
     /** Die Nachfrage kam, weil GPS eingeschaltet wurde (nicht durch Fahrterkennung). */
